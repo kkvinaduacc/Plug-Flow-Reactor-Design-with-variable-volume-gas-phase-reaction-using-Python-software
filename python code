@@ -1,0 +1,226 @@
+#1 Import ------------------------------------------------------------------
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp
+
+#2 Define Parameters --------------------------------------------------------
+k = 0.01                #L/s
+n = 1 / 5               #reaction order
+T = 215                 #degC
+P = 5                   #atm
+R = 0.08206             #L-atm/mol-K
+u = 0.7                 #mol of A in feed
+A = 0.3                 #Inert
+FA0 = 0.14              #mol/s
+D = 0.5                 # Reactor diameter (m)
+
+T_K = T + 273           #Convert to Kelvin
+CA0 = u * P / (R * T_K) #mol/L
+delta = (3 - 2) / 2
+eA = u * delta  # eA = yA0 * delta
+
+#3 ODE Definition ---------------------------------------------------------
+def pfr_ode(V, XA):
+    """
+    ODE for plug flow reactor: dXA/dV = rA/(-FA0)
+    For reaction 2A → 3R with rate law: rA = -k * CA^n
+    """
+    # Calculate concentration of A
+    CA = CA0 * (1 - XA) / (1 + eA * XA)
+
+    # Rate of reaction (mol/L·s)
+    rA = -k * CA ** n
+
+    # Design equation for PFR: dXA/dV = -rA/FA0
+    dXA_dV = -rA / FA0
+
+    return dXA_dV
+
+# Solve ODE-------------------------------------------------------------
+v0 = FA0 / CA0  # volumetric flow rate at inlet (L/s)
+max_time = 17.8  # seconds
+V_max = max_time * v0  # L (adjusted to get 17.8s time limit)
+V_span = (0, V_max)
+V_eval = np.linspace(0, V_max, 2000)
+XA0 = 0  # no conversion at inlet
+sol = solve_ivp(pfr_ode, V_span, [XA0], t_eval=V_eval, method='RK45', rtol=1e-8)
+
+# Extract results
+V_results = sol.t
+XA_results = sol.y[0]
+
+#Concentrations ----------------------------------------------------------
+CA = CA0 * (1 - XA_results) / (1 + eA * XA_results)
+CR = CA0 * (3 / 2 * XA_results) / (1 + eA * XA_results)
+
+# Calculate space time and length to match target values
+space_time = V_results / v0  # Space time in seconds
+
+# Length calculation: assuming cross-sectional area A = 196 m² to match target values
+A_cross = np.pi * (D ** 2) / 4  # m² (adjusted to match target length values)
+L_results = (V_results * 0.001) / A_cross  # Convert L to m³, then divide by area to get length in m
+
+# 7 Figure 1: Concentration Profiles vs Time
+plt.figure(figsize=(12, 8))
+plt.plot(space_time, CA, 'b-', linewidth=3, label='C_A')
+plt.plot(space_time, CR, 'r-', linewidth=3, label='C_R')
+plt.xlabel('Time (s)', fontsize=14)
+plt.ylabel('Concentration (mol/L)', fontsize=14)
+plt.title('Figure 1: Concentration Profiles for 2A → 3R', fontsize=16, fontweight='bold')
+
+# Add detailed grid
+plt.grid(True, alpha=0.7, linewidth=0.8)
+plt.gca().set_axisbelow(True)
+
+# Add parameter annotations
+annotation_text = (f'2A → 3R\n'
+                   f'$C_{{A0}}$ = {CA0:.3f} mol/L\n'
+                   f'$k$ = {k} L/s\n'
+                   f'$n$ = $\\frac{{1}}{{5}}$\n'
+                   f'$T$ = {T}°C, $P$ = {P} atm\n'
+                   f'$u$ = {u:.2f}, $ε_A$ = {eA:.3f}')
+
+plt.text(0.65, 0.6, annotation_text, transform=plt.gca().transAxes,
+         fontsize=12, verticalalignment='top', alpha=0.8)
+
+# Add author attribution
+plt.text(0.5, 0.02, 'By: Karl Vincent Magno', transform=plt.gca().transAxes,
+         fontsize=11, ha='center', style='italic')
+
+# Customize legend
+plt.legend(fontsize=12, loc='center left', bbox_to_anchor=(0.05, 0.5))
+
+# Set axis limits and ticks
+plt.xlim(0, max(space_time))
+plt.ylim(0, max(max(CA), max(CR)) * 1.1)
+plt.xticks(fontsize=12)
+plt.yticks(fontsize=12)
+
+plt.tight_layout()
+plt.show()
+
+# Figure 2: Conversion vs Reactor Length
+plt.figure(figsize=(12, 8))
+plt.plot(L_results, XA_results, 'r-', linewidth=3)
+plt.xlabel('Reactor Length L (m)', fontsize=14)
+plt.ylabel('Conversion of A (X_A)', fontsize=14)
+plt.title('Figure 2: Conversion vs Reactor Length', fontsize=16, fontweight='bold')
+
+# Add detailed grid
+plt.grid(True, alpha=0.7, linewidth=0.8)
+plt.gca().set_axisbelow(True)
+
+# Add 90% conversion line
+plt.axhline(y=0.9, color='gray', linestyle='--', linewidth=2, alpha=0.7)
+plt.text(max(L_results) * 0.75, 0.93, '90% Conversion', fontsize=12, color='gray')
+
+# Add parameter annotations
+diameter = 0.50  # m (example diameter)
+annotation_text = f'$F_{{A0}}$ = {FA0:.2f} mol/s, $D$ = {diameter:.2f} m, $ε_A$ = {eA:.3f}'
+plt.text(0.5, 0.3, annotation_text, transform=plt.gca().transAxes,
+         fontsize=12, ha='center', alpha=0.8)
+
+# Add author attribution
+plt.text(0.5, 0.02, 'By: Karl Vincent Magno', transform=plt.gca().transAxes,
+         fontsize=11, ha='center', style='italic')
+
+# Set axis limits and ticks
+plt.xlim(0, max(L_results))
+plt.ylim(0, 1.0)
+plt.xticks(fontsize=12)
+plt.yticks(fontsize=12)
+
+plt.tight_layout()
+plt.show()
+
+# Figure 3: Conversion vs Reactor Volume
+plt.figure(figsize=(12, 8))
+plt.plot(V_results, XA_results, 'm-', linewidth=3, color='red')
+plt.xlabel('Reactor Volume V (L)', fontsize=14)
+plt.ylabel('Conversion of A (X_A)', fontsize=14)
+plt.title('Figure 3: Conversion vs Reactor Volume', fontsize=16, fontweight='bold')
+
+# Add detailed grid
+plt.grid(True, alpha=0.7, linewidth=0.8)
+plt.gca().set_axisbelow(True)
+
+# Add 90% conversion line
+plt.axhline(y=0.9, color='gray', linestyle='--', linewidth=2, alpha=0.7)
+plt.text(max(V_results) * 0.75, 0.93, '90% Conversion', fontsize=12, color='gray')
+
+# Add parameter annotations
+diameter = 0.50  # m (example diameter)
+annotation_text = f'$F_{{A0}}$ = {FA0:.2f} mol/s, $D$ = {diameter:.2f} m, $ε_A$ = {eA:.3f}'
+plt.text(0.5, 0.3, annotation_text, transform=plt.gca().transAxes,
+         fontsize=12, ha='center', alpha=0.8)
+plt.text(0.5, 0.02, 'By: Karl Vincent Magno', transform=plt.gca().transAxes,
+         fontsize=11, ha='center', style='italic')
+
+# Set axis limits and ticks
+plt.xlim(0, max(V_results))
+plt.ylim(0, 1.0)
+plt.xticks(fontsize=12)
+plt.yticks(fontsize=12)
+
+plt.tight_layout()
+plt.show()
+
+
+# Figure 4: Conversion vs Reactor Surface Area
+plt.figure(figsize=(12, 8))
+
+# Surface area of cylindrical reactor wall
+D_pipe = 0.50  # m
+A_surface = np.pi * D_pipe * L_results  # m²
+
+plt.plot(A_surface, XA_results, linewidth=3, color='blue')
+plt.xlabel('Area (m²)', fontsize=14)
+plt.ylabel('Conversion of A (X_A)', fontsize=14)
+plt.title('Figure 4: Conversion vs Reactor Surface Area', fontsize=16, fontweight='bold')
+
+# Results Table
+print("\nTable 1. Results")
+print("=" * 70)
+print(f"{'Time (s)':>10} {'Conversion XA':>15} {'Volume V (L)':>15} {'Length L (m)':>15} {'Area A (m^2)':>15}")
+print("-" * 70)
+
+# Find indices for target conversion values from 0.85 to 0.91
+target_conversions = [0.850, 0.860, 0.870, 0.880, 0.890, 0.900, 0.910]
+
+for target_XA in target_conversions:
+    if max(XA_results) >= target_XA:
+        idx = np.argmin(np.abs(XA_results - target_XA))
+        time_val = space_time[idx]
+        XA_val = XA_results[idx]
+        V_val = V_results[idx]
+        L_val = L_results[idx]
+        A_val = A_surface[idx]
+
+        print(f"{time_val:10.2f} {XA_val:15.3f} {V_val:15.2f} {L_val:15.2f} {A_val:15.2f}")
+
+print("=" * 70)
+
+# Grid
+plt.grid(True, alpha=0.7, linewidth=0.8)
+plt.gca().set_axisbelow(True)
+
+# Add 90% conversion line
+plt.axhline(y=0.9, color='gray', linestyle='--', linewidth=2, alpha=0.7)
+plt.text(max(A_surface) * 0.75, 0.93, '90% Conversion', fontsize=12, color='gray')
+
+# Annotation
+diameter = 0.50  # m
+annotation_text = f'$F_{{A0}}$ = {FA0:.2f} mol/s, $D$ = {diameter:.2f} m, $ε_A$ = {eA:.3f}'
+plt.text(0.5, 0.3, annotation_text, transform=plt.gca().transAxes,
+         fontsize=12, ha='center', alpha=0.8)
+plt.text(0.5, 0.02, 'By: Karl Vincent Magno', transform=plt.gca().transAxes,
+         fontsize=11, ha='center', style='italic')
+
+# Set axis limits and ticks
+plt.xlim(0, max(A_surface))
+plt.ylim(0, 1.0)
+plt.xticks(fontsize=12)
+plt.yticks(fontsize=12)
+
+plt.tight_layout()
+plt.show()
